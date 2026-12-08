@@ -12,6 +12,7 @@ Use this guide for the AOYAN AY-303Z revision 1 with the Telink TLSR8250, 512 Ki
 | --- | --- |
 | [AGENTS.md](AGENTS.md) | Bench procedure and verification steps for agents. |
 | [README.md](README.md) | Factory cutoff analysis, hardware findings, test results, and limits of the moisture calibration. |
+| [soil_sensor.png](soil_sensor.png) | Photo displayed in the README. |
 | [AOYAN-AY-303Z-rev1-0118082026-stock-app.bin](AOYAN-AY-303Z-rev1-0118082026-stock-app.bin) | Original 137,012-byte application from A. Use for comparison and recovery on matching hardware. A full device backup also contains identity, calibration and network storage. |
 | [AY303Z_48.bin](AY303Z_48.bin) | Current wired image for a compatible stock probe. Build `3001-0148` includes the pot-relative scale and OTA client. |
 | [1141-f350-01483001-AY303Z_48.zigbee](1141-f350-01483001-AY303Z_48.zigbee) | Current wireless update for a probe already running custom build 0146 or 0147. Contains the exact 0148 wired payload. |
@@ -23,7 +24,7 @@ Use this guide for the AOYAN AY-303Z revision 1 with the Telink TLSR8250, 512 Ki
 
 Match the physical label to its friendly name and IEEE address in Zigbee2MQTT. Keep the address in the private bench record. Stock units identify as `AOYAN / AY-303Z` and the three remaining probes did not advertise OTA client cluster `0x0019`. Start those units at step 2. For a battery-powered `Fortify / Soil-Moisture` already on `3001-0146` or `3001-0147`, go straight to step 4. For a unit already on `3001-0148`, verify its reports at step 5.
 
-The companion tools in this Home Assistant checkout live in [fortify-soil](../zigbee2mqtt/firmware/fortify-soil/). The native Uno sketch is `UnoNativeSwire/UnoNativeSwire.ino`, the backup reader is `read_sensor_flash.py`, the A-specific writer is `install_sensor_a.py`, and the Zigbee2MQTT converter is `fortify-soil.mjs`. A copy of this directory alone contains only the files in the table. Locate the companion tools before opening a stock unit.
+In the Home Assistant checkout, the companion tools live at `../zigbee2mqtt/firmware/fortify-soil/`. The native Uno sketch is `UnoNativeSwire/UnoNativeSwire.ino`, the backup reader is `read_sensor_flash.py`, the A-specific writer is `install_sensor_a.py`, and the Zigbee2MQTT converter is `fortify-soil.mjs`. A standalone copy of this repository contains the files in the table. Locate the companion tools before opening a stock unit.
 
 ## 2. Connect the existing Uno and back up the selected unit
 
@@ -79,6 +80,6 @@ Keep the probe on batteries near the coordinator. A's first pilot transfer timed
 
 ## 5. Verify measurements and recovery
 
-Check a fresh Zigbee2MQTT report and its Home Assistant entities for `soil_raw_adc`, `soil_reference_adc`, and `soil_adc_ratio`. The ratio should equal probe count divided by reference count, rounded to six decimals. Cached stock moisture or battery values alone cannot establish a successful install. `calibrated_soil_moisture` can remain unknown until valid per-probe references are supplied. Record the build and observed measurements against the target's label before moving on to the next unit.
+Check a fresh Zigbee2MQTT report and its Home Assistant entities for `soil_raw_adc`, `soil_reference_adc`, and `soil_adc_ratio`. The ratio should equal probe count divided by reference count, rounded to six decimals. On 0148 the main soil percentage uses dry 334 / 2880 and wet 174 / 2757 as its default endpoints. The firmware smooths the displayed percentage over consecutive samples. With the updated converter, `calibrated_soil_moisture` mirrors that percentage when no per-probe overrides are set. On prior builds it requires valid per-probe reference options. Record the installed build and a fresh measurement against the target's label.
 
 For a failed application on A, reconnect the Uno as in step 2 and use the verified session with `install_sensor_a.py --port COM4 --backups <session> --restore-factory-app`. The writer takes the original application from that probe's backup. The standalone stock file above gives an independent application digest comparison. Preserve factory records and Zigbee storage during recovery. Confirm boot, interview and a fresh report afterward. A physical rollback has yet to be tested.
