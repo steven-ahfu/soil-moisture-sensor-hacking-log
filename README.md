@@ -76,7 +76,7 @@ The stock probes didn't advertise the standard Zigbee OTA client (`0x0019`). The
 
 With the Uno unplugged and the probe's batteries out, identify ground, 3.3 V, and SWire. On my board, with the blade pointing up, SWire was the third round pad from the top. I used an Uno R3 with an open-drain A0 signal and a 10 kΩ pull-up to 3.3 V. The wiring table and backup command are in the bench guide. [Bench guide](AGENTS.md) · [Uno sketch](tools/UnoNativeSwire/UnoNativeSwire.ino) · [Backup reader](tools/read_sensor_flash.py)
 
-Read the full 512 KiB twice and compare the files byte for byte. Keep both copies somewhere private. Before writing, check that the programmer is connected to the same unit you backed up. Write the wired application to the application area starting at address zero and verify the written sectors before enabling the boot marker. My Uno writer is tied to A's backup. For another unit, use a writer that supports your programmer and verifies the target and readback. The TLSRPGM project documents a separate SWire programmer and its supported hardware. [TLSRPGM](https://github.com/pvvx/TLSRPGM)
+Read the full 512 KiB twice and compare the files byte for byte. Keep both copies somewhere private. Before writing, check that the programmer is connected to the same unit you backed up. Write the wired application to the application area starting at address zero and verify the written sectors before enabling the boot marker. My Uno writer defaults to A's backup digest. For another matching unit, pass the SHA-256 recorded when you backed up that probe. The TLSRPGM project documents a separate SWire programmer and its supported hardware. [Bench guide](AGENTS.md#3-install-the-wired-image) · [TLSRPGM](https://github.com/pvvx/TLSRPGM)
 
 After verification, unplug USB, disconnect the programmer, reinstall the batteries, and reassemble the sensor.
 
@@ -84,7 +84,7 @@ After verification, unplug USB, disconnect the programmer, reinstall the batteri
 
 Install the supplied converter in the `external_converters` directory of your Zigbee2MQTT data folder. On new Zigbee2MQTT installations from 2.11.0 onward, external converters require `enable_external_js`. Check that the converter loaded. A joined on batteries without a button press and identified as `Fortify / Soil-Moisture` with endpoints 1 and 2. [Converter](zigbee2mqtt/fortify-soil.mjs) · [Zigbee2MQTT converter setup](https://www.zigbee2mqtt.io/advanced/more/external_converters.html)
 
-For an OTA update, copy the 0148 `.zigbee` file into your Zigbee2MQTT data directory and use its **server-side path** in the update request. The bench guide includes the MQTT topic and payload. Keep the probe near the coordinator until the response says `ok`, then check the reported build and wait for a fresh reading. My first transfer timed out around 10% and resumed after I moved A closer. [OTA request example](AGENTS.md#4-join-and-update-over-zigbee)
+For an OTA update, copy the 0148 `.zigbee` file into your Zigbee2MQTT data directory and schedule it using its **server-side path**. Keep the probe near the coordinator. A missed immediate requests but fetched 0148 on its own check-in. The schedule acknowledgment means the update is queued. Follow the transfer, then check the build and a fresh reading after reboot. [OTA request example](AGENTS.md#4-join-and-update-over-zigbee)
 
 ### 5. Check the readings in your pot
 
