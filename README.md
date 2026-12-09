@@ -15,7 +15,7 @@ I just needed to calibrate them, right? Nope, couldn't do that. Maybe a firmware
 
 Or... maybe I could hack these lil bad boys and flash some working firmware on them.
 
-First, shout-out to Codex for doing... pretty much all of this, to sweitzja for the Fortify firmware we based our fix on, and to pvvx for the underlying ZigbeeTLc firmware. And finally, shout-out to this Secret Santa gift I got years ago that had been sitting unused on my shelf. Absolutely incredible foresight and the clutchest moment of the year for me by far. [Fortify](https://github.com/sweitzja/Fortify-Soil-Sensor-ZG-303Z) · [ZigbeeTLc](https://github.com/pvvx/ZigbeeTLc)
+First, shout-out to Codex for doing... pretty much all of this, to [sweitzja](https://github.com/sweitzja) for the [Fortify firmware](https://github.com/sweitzja/Fortify-Soil-Sensor-ZG-303Z) we based our fix on, and to [pvvx](https://github.com/pvvx) for the underlying [ZigbeeTLc](https://github.com/pvvx/ZigbeeTLc) firmware. And finally, shout-out to this Secret Santa gift I got years ago that had been sitting unused on my shelf. Absolutely incredible foresight and the clutchest moment of the year for me by far.
 
 <p align="center">
   <img src="assets/uno_r3_kit.png" height="300" alt="UNO R3 Project Kit">
