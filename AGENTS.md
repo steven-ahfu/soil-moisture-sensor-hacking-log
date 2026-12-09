@@ -4,7 +4,7 @@ Use this guide for the AOYAN AY-303Z revision 1 with the Telink TLSR8250, 512 Ki
 
 ## Choose the image before touching the probe
 
-**0148 is the current calibrated release. A .bin is the raw application for a wired install. A .zigbee is the same application in a Zigbee OTA package.** Use one 0148 file per install route. The 0146 wired and 0147 OTA files document the original pilot; they are optional historical artifacts.
+**0148 is the current calibrated release.** Use the `.bin` in `firmware/custom/` for a wired install or the `.zigbee` there for an OTA update. The latter wraps the same application for wireless delivery. The stock application is in `firmware/stock/`. The 0146 and 0147 pilot binaries remain available in Git history.
 
 ## Files in this directory
 
@@ -12,19 +12,21 @@ Use this guide for the AOYAN AY-303Z revision 1 with the Telink TLSR8250, 512 Ki
 | --- | --- |
 | [AGENTS.md](AGENTS.md) | Bench procedure and verification steps for agents. |
 | [README.md](README.md) | Factory cutoff analysis, hardware findings, test results, and limits of the moisture calibration. |
-| [soil_sensor.png](soil_sensor.png) | Photo displayed in the README. |
-| [AOYAN-AY-303Z-rev1-0118082026-stock-app.bin](AOYAN-AY-303Z-rev1-0118082026-stock-app.bin) | Original 137,012-byte application from A. Use for comparison and recovery on matching hardware. A full device backup also contains identity, calibration and network storage. |
-| [AY303Z_48.bin](AY303Z_48.bin) | Current wired image for a compatible stock probe. Build `3001-0148` includes the pot-relative scale and OTA client. |
-| [1141-f350-01483001-AY303Z_48.zigbee](1141-f350-01483001-AY303Z_48.zigbee) | Current wireless update for a probe already running custom build 0146 or 0147. Contains the exact 0148 wired payload. |
-| [AY303Z_46.bin](AY303Z_46.bin) | Historical wired pilot. Added raw measurements and the Zigbee OTA client. |
-| [1141-f350-01473001-AY303Z_47.zigbee](1141-f350-01473001-AY303Z_47.zigbee) | Historical first OTA test from 0146 to 0147. |
-| [LICENSE-firmware](LICENSE-firmware) | License supplied with the custom firmware. |
+| [firmware/custom/ay303z-rev1-0148-wired.bin](firmware/custom/ay303z-rev1-0148-wired.bin) | Current wired image. Build `3001-0148` includes the pot-relative scale and OTA client. |
+| [firmware/custom/1141-f350-01483001-AY303Z_48.zigbee](firmware/custom/1141-f350-01483001-AY303Z_48.zigbee) | Current wireless update for custom builds 0146 and 0147. |
+| [firmware/custom/LICENSE](firmware/custom/LICENSE) | License supplied with the custom firmware. |
+| [firmware/stock/ay303z-rev1-0118082026-stock-app.bin](firmware/stock/ay303z-rev1-0118082026-stock-app.bin) | Original 137,012-byte application from A. Use for comparison and recovery on matching hardware. |
+| [tools/UnoNativeSwire/UnoNativeSwire.ino](tools/UnoNativeSwire/UnoNativeSwire.ino) | Sketch for the 16 MHz Uno R3 used as the SWire interface. |
+| [tools/read_sensor_flash.py](tools/read_sensor_flash.py) | Reader for the boot header and two full private backups. Use `--native` with the supplied sketch. |
+| [zigbee2mqtt/fortify-soil.mjs](zigbee2mqtt/fortify-soil.mjs) | External converter for raw readings and pot-relative calibration. |
+| [assets/soil_sensor_stock.png](assets/soil_sensor_stock.png), [assets/uno_r3_kit.png](assets/uno_r3_kit.png), [assets/hacker_time.png](assets/hacker_time.png) | Images displayed in the README. |
+| [.gitignore](.gitignore) | Excludes local tooling and the reader's private dump files. |
 
 ## 1. Identify the probe and choose the update route
 
 Match the physical label to its friendly name and IEEE address in Zigbee2MQTT. Keep the address in the private bench record. Stock units identify as `AOYAN / AY-303Z` and the three remaining probes did not advertise OTA client cluster `0x0019`. Start those units at step 2. For a battery-powered `Fortify / Soil-Moisture` already on `3001-0146` or `3001-0147`, go straight to step 4. For a unit already on `3001-0148`, verify its reports at step 5.
 
-In the Home Assistant checkout, the companion tools live at `../zigbee2mqtt/firmware/fortify-soil/`. The native Uno sketch is `UnoNativeSwire/UnoNativeSwire.ino`, the backup reader is `read_sensor_flash.py`, the A-specific writer is `install_sensor_a.py`, and the Zigbee2MQTT converter is `fortify-soil.mjs`. A standalone copy of this repository contains the files in the table. Locate the companion tools before opening a stock unit.
+The Uno sketch and reader ship in `tools/`. The original A-specific writer, `install_sensor_a.py`, and its tests are in the author's separate Home Assistant bench checkout at `../zigbee2mqtt/firmware/fortify-soil/`. A standalone clone can use the bundled reader to make backups. For a first install on another unit, identify a compatible SWire writer with verified readback before opening it.
 
 ## 2. Connect the existing Uno and back up the selected unit
 
@@ -43,9 +45,8 @@ On the bench PC the Uno used `COM4`. The native sketch answers `UNO-SWIRE-1` for
 ```powershell
 $probeLabel = 'B'
 $probePort = 'COM4'
-$benchTools = (Resolve-Path '../zigbee2mqtt/firmware/fortify-soil').Path
 $backupRoot = Join-Path ([Environment]::GetFolderPath('MyDocuments')) "Arduino Backups/AY303Z/$probeLabel"
-uv run --no-project --with pyserial==3.5 python "$benchTools/read_sensor_flash.py" --native --port $probePort --backup-dir $backupRoot
+uv run --no-project --with pyserial==3.5 python ./tools/read_sensor_flash.py --native --port $probePort --backup-dir $backupRoot
 ```
 
 Wait for the CPU halt, boot header, and two identical 524,288-byte reads. Save the exact session path the reader prints. The current reader names every session `sensor-A-*` even when another probe is attached. The parent label and verified device identity distinguish the backups. Keep both full reads outside Home Assistant and Git.
@@ -54,19 +55,20 @@ Wait for the CPU halt, boot header, and two identical 524,288-byte reads. Save t
 
 **The current writer is pinned to sensor A's full backup hash.** For B, C or D, the backup step works, but the writer needs per-device support before the first erase. Compare the new unit's application and board layout with A. Verify its own two backups and match its live factory identity pages at `0x76000` and `0x77000` to those backups. Preserve those checks when adapting the writer and run its readback and failure-path tests in `test/test_install_sensor_a.py`. Using A's backup on another probe can overwrite device-specific data.
 
-For the A-specific installer, set `$verifiedSession` to A's verified backup session and use the same `$benchTools` and `$probePort` as above. Run this only when a wired install is needed.
+For the original bench unit A, set `$verifiedSession` to its verified backup session and reuse the actual `$probePort` from step 2. The following command assumes the author's Home Assistant checkout and runs from the root of this sensor repository.
 
 ```powershell
-uv run --no-project --with pyserial==3.5 python "$benchTools/install_sensor_a.py" --port $probePort --backups $verifiedSession --seed ./AY303Z_48.bin
+$benchTools = (Resolve-Path '../zigbee2mqtt/firmware/fortify-soil').Path
+uv run --no-project --with pyserial==3.5 python "$benchTools/install_sensor_a.py" --port $probePort --backups $verifiedSession --seed ./firmware/custom/ay303z-rev1-0148-wired.bin
 ```
 
 The writer preserves bytes outside the application sectors, verifies every written sector, programs the boot marker last, and verifies the final boot page. A's install verified 33 sectors. If a readback fails, keep the backups and fix the connection before retrying on the same unit. After a successful release, unplug the Uno, detach all three leads, then install the batteries and reassemble the sensor.
 
 ## 4. Join and update over Zigbee
 
-Confirm Zigbee2MQTT has loaded `external_converters/fortify-soil.mjs`. Keep the existing device entry, open a short permit-join window if needed, and watch for the target's interview. A joined on batteries without a button press. Check for `Fortify / Soil-Moisture`, endpoints 1 and 2, and the installed build. A successful wired install of 0148 already supplies the current application; skip straight to step 5. Use the OTA request below for an older custom build.
+Copy [zigbee2mqtt/fortify-soil.mjs](zigbee2mqtt/fortify-soil.mjs) into the server's Zigbee2MQTT data directory as `external_converters/fortify-soil.mjs` and confirm it loaded. Keep the existing device entry, open a short permit-join window if needed, and watch for the target's interview. A joined on batteries without a button press. Check for `Fortify / Soil-Moisture`, endpoints 1 and 2, and the installed build. A successful wired install of 0148 already supplies the current application. Skip straight to step 5 in that case.
 
-Use the configured MQTT base topic. Subscribe to `<base>/bridge/response/device/ota_update/update` and the target's state topic before publishing to `<base>/bridge/request/device/ota_update/update`. Substitute the actual target IEEE and a unique transaction ID in the example. The URL is relative to the Zigbee2MQTT data directory and points to its existing copy of the package.
+For OTA, copy [the 0148 package](firmware/custom/1141-f350-01483001-AY303Z_48.zigbee) to `firmware/fortify-soil/` inside the server's Zigbee2MQTT data directory. The `url` below points to that server-side copy. Other server paths work if the request matches. Use the configured MQTT base topic. Subscribe to `<base>/bridge/response/device/ota_update/update` and the target's state topic before publishing to `<base>/bridge/request/device/ota_update/update`. Substitute the actual target IEEE and a unique transaction ID.
 
 ```json
 {
@@ -84,4 +86,4 @@ Check a fresh Zigbee2MQTT report and its Home Assistant entities for `soil_raw_a
 
 To apply a pot's relative scale in Zigbee2MQTT before the OTA finishes, use the updated converter and set the target's device options. For A's pot the values are `soil_relative_scale: true`, `soil_drier_ratio: 0.115972`, and `soil_wetter_ratio: 0.063112`. A fresh pair of raw attributes updates `calibrated_soil_moisture` immediately. This per-probe override uses the raw ratio directly, so it can briefly differ from the firmware's smoothed `soil_moisture` reading.
 
-For a failed application on A, reconnect the Uno as in step 2 and use the verified session with `install_sensor_a.py --port COM4 --backups <session> --restore-factory-app`. The writer takes the original application from that probe's backup. The standalone stock file above gives an independent application digest comparison. Preserve factory records and Zigbee storage during recovery. Confirm boot, interview and a fresh report afterward. A physical rollback has yet to be tested.
+For a failed application on the original unit A, reconnect the Uno as in step 2 and use the same bench writer, port, and verified session as in step 3. Replace the `--seed` argument and its filename with `--restore-factory-app`. The writer takes the original application from that probe's backup. Use the [stock application](firmware/stock/ay303z-rev1-0118082026-stock-app.bin) for an independent digest comparison. Preserve factory records and Zigbee storage during recovery. Confirm boot, interview, and a fresh report afterward. A physical rollback has yet to be tested.

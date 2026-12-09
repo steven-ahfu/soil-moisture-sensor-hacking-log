@@ -1,72 +1,105 @@
-# Why my AOYAN AY-303Z soil probes kept reporting 0%
+# Hacking to Fix a Shitty AliExpress Soil Moisture Sensor
+
+This week on e-junk from the AliExpress/Temu/China E-Commerce Industrial Complex, the $5 Zigbee soil moisture sensors I purchased arrived and were... functionally unusable out of the box. :/
 
 <p align="center">
-  <img src="soil_sensor.png" height="500" alt="Soil sensor">
+  <img src="assets/soil_sensor_stock.png" height="300" alt="Soil sensor stock image">
+  <br>
+  <a target="_blank" href="https://www.aliexpress.us/item/3256812533257180.html">
+    ZigBee Soil Moisture Tester Humidity Meter Farm Lawn Plants Flower Soil Monitor Sensor Hygrometer Convenient Gardening Tool</a>
 </p>
 
-[ZigBee Soil Moisture Tester Humidity Meter Farm Lawn Plants Flower Soil Monitor Sensor Hygrometer Convenient Gardening Tool](https://www.aliexpress.us/item/3256812533257180.html)
+It seemed like a great purchase when the devices connected to my Home Assistant Zigbee2MQTT network with zero issues. However, the sensors didn't work. All four reported 0% moisture in the four plants I'd watered earlier in the day.
 
-All four of my AOYAN AY-303Z soil probes reported 0% in Home Assistant. One was in a pot where a handheld meter read 3.5/10, right on its dry/moist boundary. I wanted to know whether I could trust a watering reminder built on that zero.
+I just needed to calibrate them, right? Nope, couldn't do that. Maybe a firmware update will fix it, I thought. Well... the firmware that shipped on the sensors didn't expose an OTA update route, so even if they'd fixed this, getting the devices updated was going to be some new form of punishment in modern society that I'd RNG'd my way into.
 
-I found a cutoff in the factory firmware. With the default calibration, every corrected probe reading above 2700 becomes 0%. Under one battery-compensation condition, moving from 2700 to 2701 takes the reported moisture from 17% to 0%. I got one probe reporting its underlying measurements and verified a wireless firmware update on that unit. Its accuracy across a watering cycle is still an open question.
+Or... maybe I could hack these lil bad boys and flash some working firmware on them.
 
-## Which firmware file should I use?
+First, shout-out to Codex for doing... pretty much all of this, to sweitzja for the Fortify firmware we based our fix on, and to pvvx for the underlying ZigbeeTLc firmware. And finally, shout-out to this Secret Santa gift I got years ago that had been sitting unused on my shelf. Absolutely incredible foresight and the clutchest moment of the year for me by far. [Fortify](https://github.com/sweitzja/Fortify-Soil-Sensor-ZG-303Z) · [ZigbeeTLc](https://github.com/pvvx/ZigbeeTLc)
 
-**Use build 0148 for the calibrated firmware. Pick one file for the way you are installing it.** Both current files carry the same application. The `.zigbee` file adds the header and packaging Zigbee2MQTT needs to send it wirelessly.
+<p align="center">
+  <img src="assets/uno_r3_kit.png" height="300" alt="UNO R3 Project Kit">
+</p>
 
-| Use case | File | What it does |
-| --- | --- | --- |
-| Stock probe, first install over the Uno | [AY303Z_48.bin](AY303Z_48.bin) | Installs the calibrated firmware and OTA client by wire. The existing bench installer is still specific to A. |
-| Probe already running custom build 0146 or 0147 | [1141-f350-01483001-AY303Z_48.zigbee](1141-f350-01483001-AY303Z_48.zigbee) | Updates the probe wirelessly to the same calibrated application. No intermediate update is needed. |
-| Reproduce the original pilot | [AY303Z_46.bin](AY303Z_46.bin) and [1141-f350-01473001-AY303Z_47.zigbee](1141-f350-01473001-AY303Z_47.zigbee) | Historical wired and OTA builds with the earlier moisture estimate. Keep them for comparison. |
-| Restore the original AOYAN application | [AOYAN-AY-303Z-rev1-0118082026-stock-app.bin](AOYAN-AY-303Z-rev1-0118082026-stock-app.bin) | Factory recovery reference. Use the target probe's own verified backup for a restore. |
+So what came next was the most hacker shit I've done and a pretty fun project. It was an unusable $5 stick anyway. I didn't care if I bricked it.
 
-Build 0148 maps A's dry-pot ratio (334 / 2880, about 0.115972) to 0% and its just-watered ratio (174 / 2757, about 0.063112) to 100%. It interpolates between the two and caps the display at either end. The raw counts remain available. This is a relative scale from one pot; a just-watered reference can shift as the pot drains. See [AGENTS.md](AGENTS.md) for the bench procedure and [LICENSE-firmware](LICENSE-firmware) for the custom firmware license.
+<p align="center">
+  <img src="assets/hacker_time.png" height="400" alt="Hacker Time">
+</p>
 
-## Where the zero came from
+Codex held my hand through connecting the device to my computer, and we finally, painstakingly, got data flowing from the device to my computer.
 
-My four probes identified as AY-303Z hardware revision 1, factory build `0118082026`. All four had a soil calibration offset of zero. Zigbee2MQTT 2.14.4 passed the integer from Tuya datapoint 3 straight through as soil moisture. Probe D reported 37%, 39%, 46%, 52%, 95%, and 100% during a wet-soil experiment. Seeing those intermediate values helped narrow down the problem. Another owner of the same model also reported 0% in soil watered the previous day. [Zigbee2MQTT converter at the tested version](https://github.com/Koenkk/zigbee-herdsman-converters/blob/v26.139.0/src/devices/hobeian.ts#L1417) · [AY-303Z owner's report](https://community.home-assistant.io/t/ay-303z-by-aoyan-soil-moisture-sensor/1034563/6)
+First, we back up the original firmware, of course. Then Codex analyzes it and in no time finds the bug in the factory firmware. With the default calibration, every corrected probe reading above 2700 becomes 0%. Under one battery-compensation condition, moving from 2700 to 2701 takes the reported moisture from 17% to 0%.
 
-I took two independent 512 KiB flash reads from probe A. They matched byte for byte. The original application in both reads was 137,012 bytes with SHA-256 `d8dca96f41a9c607112650b4450e3c20fcb365f13472735c858b406e5ef0a024`. Owners comparing build `0118082026` can use that digest to identify the exact application I tested while keeping their device's full backup private.
+We fix it, add the calibration and OTA update functionality, flash it, verify the Zigbee network connection, put it back together, and then... moment of truth... we get a 20.97% moisture reading! On a bone-dry sensor sitting outside the pot.
 
-In that factory application, the moisture routine drives PB4, samples PB5 twelve times, applies a supply correction, discards the highest and lowest samples, and averages the remaining ten. The order of the next steps matters.
+Well, that's what calibration is for :)
 
-| Corrected average | Factory behavior with zero user offset |
+Here's the guide to the fix, along with the stock firmware, my fixed firmware, and more AI-written slop to assist you if you end up in my shoes.
+
+## The Art of AliExpress Soil Moisture Sensor Maintenance
+
+### 1. Check which probe and firmware you have
+
+Open the device page in Zigbee2MQTT. My four probes identified as **AOYAN AY-303Z**, hardware revision **1**, factory build **`0118082026`**. The board I opened had a Telink TLSR8250 with 512 KiB of flash and 48 KiB of RAM. If yours has a different chip or pad layout, identify the board before connecting a programmer. The related ZG-303Z was the starting point for this port. [Fortify source revision](https://github.com/sweitzja/Fortify-Soil-Sensor-ZG-303Z/tree/e0488203e546f0596c24137750f9f32bddf7029a) · [ZigbeeTLc source revision](https://github.com/pvvx/ZigbeeTLc/tree/bda98388738e35897bfe230b74211bcecb4dc039)
+
+If you're here because yours keeps saying 0%, check the soil calibration offset first. All four of mine were set to zero. Zigbee2MQTT 2.14.4 passed through the integer the probe sent on Tuya datapoint 3. Probe D could report 37%, 39%, 46%, 52%, 95%, and 100% in a wet-soil experiment and still return to 0% in a pot. Another AY-303Z owner saw 0% in soil watered the previous day. [Tested converter](https://github.com/Koenkk/zigbee-herdsman-converters/blob/v26.139.0/src/devices/hobeian.ts#L1417) · [Owner's report](https://community.home-assistant.io/t/ay-303z-by-aoyan-soil-moisture-sensor/1034563/6)
+
+<details>
+<summary>What the factory firmware does with the reading</summary>
+
+On A, the firmware drives PB4, samples PB5 twelve times, applies a supply correction, discards the highest and lowest samples, and averages the remaining ten. With zero user offset, the result follows this curve.
+
+| Corrected average | Reported moisture |
 | --- | --- |
-| 1899 or lower | Reports 100%. |
-| 1900 through 2700 | Applies a battery-dependent adjustment, converts to an integer percentage, and clamps it to the 0% to 100% range. |
-| 2701 or higher | Reports 0%. Every reading in this range produces the same output. |
+| 1899 or lower | 100% |
+| 1900 through 2700 | `100 - trunc((average - adjustment - 1900) / 8)`, limited to 0% through 100% |
+| 2701 or higher | 0% |
 
-The cutoff is at `0xdcf2` to `0xdd08` in A's factory application. The midrange calculation is `100 - trunc((average - adjustment - 1900) / 8)`. With a supply correction of at least 800, the adjustment is 130. That gives 17% at 2700. At 2701 the cutoff runs first. The user offset is applied afterward, so adding five points would turn every clipped zero into the same 5%. The factory reports contain no raw counts that could tell me which side of the cutoff my earlier pot readings came from.
+The cutoff is at `0xdcf2` to `0xdd08` in A's factory application. With a supply correction of at least 800, the adjustment is 130. That gives 17% at 2700 and 0% at 2701. The user offset comes afterward. Adding five points turns every clipped zero into 5%, so a dashboard still has no way to tell those readings apart.
 
-## What I changed on probe A
+</details>
 
-I used the Fortify work on the related ZG-303Z and its ZigbeeTLc base. My AOYAN board carries a Telink TLSR8250 with 512 KiB of flash and 48 KiB of RAM. The AOYAN build uses the chip's RAM limit for startup and stack placement, the board's PB7 button input, and space in flash for a second application image. [Fortify source revision](https://github.com/sweitzja/Fortify-Soil-Sensor-ZG-303Z/tree/e0488203e546f0596c24137750f9f32bddf7029a) · [ZigbeeTLc source revision](https://github.com/pvvx/ZigbeeTLc/tree/bda98388738e35897bfe230b74211bcecb4dc039)
+### 2. Pick the file for your install
 
-The first install used an Arduino Uno R3 as a programmer. On A, the third round pad from the top with the blade pointing up carried Telink's single-wire programming signal (SWire). I kept the full factory backups private. The installer checked the attached probe against its backup, wrote the application, and verified all 33 sectors before enabling the boot marker.
+**0148 is the current custom build.** The wired and OTA files contain the same application. Choose one based on what's already running on your probe.
 
-The replacement publishes a probe count and an electrical reference count on Zigbee endpoint 2, cluster `0x0405`, attributes `0xF000` and `0xF001`. My Zigbee2MQTT converter exposes both counts and divides the first by the second to get `soil_adc_ratio`. The factory and replacement firmware use different measurement scales. The factory cutoff of 2700 applies only to the factory routine.
+| What the probe runs now | What to use | Next step |
+| --- | --- | --- |
+| Stock `AOYAN / AY-303Z` | [0148 wired application](firmware/custom/ay303z-rev1-0148-wired.bin) | Back up the probe, then install over SWire. |
+| Custom `Fortify / Soil-Moisture` build 0146 or 0147 | [0148 Zigbee OTA package](firmware/custom/1141-f350-01483001-AY303Z_48.zigbee) | Leave the batteries in and go to step 4. |
+| Custom build 0148 | Already current | Go to step 5 to check the readings. |
 
-### Why the first flash needed a wire
+The stock probes didn't advertise the standard Zigbee OTA client (`0x0019`). The wired install adds that client and a staging area at `0x40000` for the next image. I verified this route on A with a wired install of 0146 followed by a wireless update to 0147. Those pilot builds are in the Git history. [Custom firmware license](firmware/custom/LICENSE)
 
-For a standard Zigbee over-the-air (OTA) update, the running firmware needs a client that can request an image, receive it, and install it. B, C, and D still run the factory build. None advertised the OTA Upgrade client cluster (`0x0019`) in its Zigbee interview. Zigbee2MQTT therefore had no verified wireless route for the first install on these units.
+### 3. Back up a stock probe and flash it by wire
 
-The wired image gave A that client and a staging area at `0x40000`. After reassembly, A joined on battery power without a button press. The first wireless transfer timed out around 10%. I moved A closer to the coordinator, the transfer resumed, and Zigbee2MQTT confirmed the upgrade from `3001-0146` to `3001-0147`. A rebooted, completed its interview, and reported fresh probe readings in Home Assistant. [Wired first install, build 0146](AY303Z_46.bin) · [Zigbee OTA update, build 0147](1141-f350-01473001-AY303Z_47.zigbee) · [Custom firmware license](LICENSE-firmware)
+With the Uno unplugged and the probe's batteries out, identify ground, 3.3 V, and SWire. On my board, with the blade pointing up, SWire was the third round pad from the top. I used an Uno R3 with an open-drain A0 signal and a 10 kΩ pull-up to 3.3 V. The wiring table and backup command are in the bench guide. [Bench guide](AGENTS.md) · [Uno sketch](tools/UnoNativeSwire/UnoNativeSwire.ino) · [Backup reader](tools/read_sensor_flash.py)
 
-### Returning to the factory application
+Read the full 512 KiB twice and compare the files byte for byte. Keep both copies somewhere private. Before writing, check that the programmer is connected to the same unit you backed up. Write the wired application to the application area starting at address zero and verify the written sectors before enabling the boot marker. My Uno writer is tied to A's backup. For another unit, use a writer that supports your programmer and verifies the target and readback. The TLSRPGM project documents a separate SWire programmer and its supported hardware. [TLSRPGM](https://github.com/pvvx/TLSRPGM)
 
-I saved the [stock application from A, build 0118082026](AOYAN-AY-303Z-rev1-0118082026-stock-app.bin) for recovery. Its 137,012 bytes match the application in both of my factory backups. If a bad application prevents a matching probe from booting, a wired programmer can still reach its flash through SWire. A repair should write only the application area and preserve the probe's own factory records.
+After verification, unplug USB, disconnect the programmer, reinstall the batteries, and reassemble the sensor.
 
-The file contains no backup of the rest of the chip. Anyone planning a first flash should keep their own full dump in case their device-specific records also need restoring. I've verified the stock file byte for byte. A physical rollback to stock is still untested.
+### 4. Join Zigbee2MQTT or update an already-converted probe
 
-## What A measured in a pot
+Install the supplied converter in the `external_converters` directory of your Zigbee2MQTT data folder. On new Zigbee2MQTT installations from 2.11.0 onward, external converters require `enable_external_js`. Check that the converter loaded. A joined on batteries without a button press and identified as `Fortify / Soil-Moisture` with endpoints 1 and 2. [Converter](zigbee2mqtt/fortify-soil.mjs) · [Zigbee2MQTT converter setup](https://www.zigbee2mqtt.io/advanced/more/external_converters.html)
 
-| Condition | Probe count | Reference count | Probe / reference | Firmware estimate |
-| --- | ---: | ---: | ---: | ---: |
-| Dry probe in open air | 427 | 2949 | 0.144795 | 20.97% |
-| Just placed in the pot | 332 | 2877 | 0.115398 | 23.66% |
-| Same pot, handheld meter at 6/10 | 326 | 2862 | 0.113906 | 32.10% |
+For an OTA update, copy the 0148 `.zigbee` file into your Zigbee2MQTT data directory and use its **server-side path** in the update request. The bench guide includes the MQTT topic and payload. Keep the probe near the coordinator until the response says `ok`, then check the reported build and wait for a fresh reading. My first transfer timed out around 10% and resumed after I moved A closer. [OTA request example](AGENTS.md#4-join-and-update-over-zigbee)
 
-The raw signal changed as soon as I put A in the pot. The displayed estimate continued rising and then held at 32.1% for over ten minutes. The handheld meter gave me a comparison point on its own scale. I hadn't measured how much water the mix held, so I couldn't use 6/10 to calibrate A to 60%. I also had no reason to expect a freshly watered pot to read 100%.
+### 5. Check the readings in your pot
 
-In a later pot that I judged completely dry, A reported 334 / 2880 before watering and 174 / 2757 just after I watered it. Those are the endpoints in build 0148. The next comparison is at the plant's normal watering point after it dries down again, with the probe left at the same depth. That will show whether a reminder based on this scale makes sense for the pot. An absolute moisture percentage would need reference samples with independently measured water content. The other three probes still have their factory firmware.
+Look for `soil_raw_adc`, `soil_reference_adc`, and `soil_adc_ratio`. The custom firmware reports the two counts on endpoint 2, cluster `0x0405`, attributes `0xF000` and `0xF001`. Divide the probe count by the reference count to get the ratio. These counts use a different scale from the factory cutoff of 2700. Here are the readings behind the two firmware versions' percentages.
+
+| Condition | Probe / reference counts | Ratio | What I saw |
+| --- | ---: | ---: | --- |
+| Dry probe in open air | 427 / 2949 | 0.144795 | 20.97% on 0147 |
+| Just placed in the first pot | 332 / 2877 | 0.115398 | 23.66% on 0147 |
+| Same pot, handheld meter at 6/10 | 326 / 2862 | 0.113906 | 32.10% on 0147 |
+| Second pot, dry before watering | 334 / 2880 | 0.115972 | Dry reference, mapped to 0% in 0148 |
+| Same pot, just watered | 174 / 2757 | 0.063112 | Wet reference, mapped to 100% in 0148 |
+
+Build 0148 interpolates between those last two ratios and caps the display at either end. To calibrate a different pot, leave the probe at the same depth and record its ratio just before you'd normally water. Water normally, let it drain, and take the second reading. In the device's Zigbee2MQTT options, enable `soil_relative_scale` and enter those readings as `soil_drier_ratio` and `soil_wetter_ratio`. Check that the dry reading repeats over a watering cycle before relying on it for reminders. A handheld meter's 6/10 is a comparison point on its own scale. Measuring the actual percentage of water in the soil would require samples with known water content.
+
+### If you need to return to stock
+
+Use the target probe's own backup and preserve its identity, calibration, and Zigbee storage. The [factory application from A](firmware/stock/ay303z-rev1-0118082026-stock-app.bin) is a 137,012-byte comparison and recovery image for build `0118082026`. Its SHA-256 is `d8dca96f41a9c607112650b4450e3c20fcb365f13472735c858b406e5ef0a024`. I verified it against both of A's full dumps. A physical rollback to stock is still untested.
