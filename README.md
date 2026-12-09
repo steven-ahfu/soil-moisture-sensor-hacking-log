@@ -27,7 +27,7 @@ So what came next was the most hacker shit I've done and a pretty fun project. I
   <img src="assets/hacker_time.png" height="400" alt="Hacker Time">
 </p>
 
-Codex held my hand through connecting the device to my computer, and we finally, painstakingly, got data flowing from the device to my computer.
+Codex held my hand through connecting the device to my computer, and painstakingly, through each trial and error until we got data flowing into it from the device.
 
 First, we back up the original firmware, of course. Then Codex analyzes it and in no time finds the bug in the factory firmware. With the default calibration, every corrected probe reading above 2700 becomes 0%. Under one battery-compensation condition, moving from 2700 to 2701 takes the reported moisture from 17% to 0%.
 
