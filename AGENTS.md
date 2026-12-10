@@ -1,6 +1,6 @@
 # Reflashing the AOYAN AY-303Z
 
-Use this guide for the AOYAN AY-303Z revision 1 with the Telink TLSR8250, 512 KiB flash and 48 KiB RAM. A went from factory build `0118082026` to wired 0146, then to 0147 and 0148 over Zigbee. B and D went directly from stock to wired 0148 on December 9, 2026. Zigbee2MQTT verified `3001-0148` and configured reporting on both. Post-flash probe/reference counts included 509/3069 on B and 463/3109 on D. C last identified as stock. Check the target's current build before deciding where to start. Work on one probe at a time and give the owner one physical step at a time.
+Use this guide for the AOYAN AY-303Z revision 1 with the Telink TLSR8250, 512 KiB flash and 48 KiB RAM. A went from factory build `0118082026` to wired 0146, then to 0147 and 0148 over Zigbee. B, C and D went directly from stock to wired 0148 on December 9, 2026. Zigbee2MQTT verified `3001-0148` on all four probes. Post-flash probe/reference counts included 509/3069 on B, 489/3137 on C and 463/3109 on D. C's first write stopped at a sector readback mismatch. Retrying with C's verified backup completed the write and boot-page check. Check the target's current build before deciding where to start. Work on one probe at a time and give the owner one physical step at a time.
 
 ## Choose the image before touching the probe
 
