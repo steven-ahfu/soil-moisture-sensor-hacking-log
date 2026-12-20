@@ -45,7 +45,7 @@ Well, that's what calibration is for :)
 
 Here's the guide to the fix, along with the stock firmware, my fixed firmware, and more AI-written slop to assist you if you end up in my shoes.
 
-## The Art of AliExpress Soil Moisture Sensor Maintenance
+## Zen and the Art of AliExpress Soil Moisture Sensor Maintenance
 
 ### 1. Check which probe and firmware you have
 
